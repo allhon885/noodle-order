@@ -18,15 +18,20 @@ const result = await pool.query(`
 
 SELECT
 
-o.id,
-o.order_number,
-o.table_number,
-o.status,
-o.total_amount,
-o.payment_method,
-o.cash_received,
-o.change_amount,
-o.created_at,
+    o.id,
+    o.order_number,
+    o.table_number,
+    o.order_type,
+    o.customer_name,
+    o.order_channel,
+    o.fulfillment_type,
+    o.delivery_address,
+    o.status,
+    o.total_amount,
+    o.payment_method,
+    o.cash_received,
+    o.change_amount,
+    o.created_at,
 
 
 COALESCE(
@@ -165,26 +170,57 @@ await request.json();
 
 
 
+const orderType =
+  body.orderType === "takeaway"
+    ? "takeaway"
+    : "dine_in";
+
 const tableNumber =
-body.tableNumber;
+  orderType === "dine_in"
+    ? body.tableNumber
+    : null;
 
+const customerName =
+  body.customerName?.trim() || null;
 
-const cart =
-body.cart;
+const orderChannel =
+  body.orderChannel || "หน้าร้าน";
 
+const fulfillmentType =
+  orderType === "dine_in"
+    ? "dine_in"
+    : body.fulfillmentType === "delivery"
+      ? "delivery"
+      : "pickup";
 
+const deliveryAddress =
+  body.deliveryAddress?.trim() || null;
 
-if(!tableNumber){
+const cart = body.cart;
 
-return NextResponse.json(
-{
-error:"กรุณาเลือกโต๊ะ"
-},
-{
-status:400
+if (orderType === "dine_in" && !tableNumber) {
+  return NextResponse.json(
+    { error: "กรุณาเลือกโต๊ะ" },
+    { status: 400 }
+  );
 }
-);
 
+if (orderType === "takeaway" && !customerName) {
+  return NextResponse.json(
+    { error: "กรุณากรอกชื่อผู้รับ" },
+    { status: 400 }
+  );
+}
+
+if (
+  orderType === "takeaway" &&
+  fulfillmentType === "delivery" &&
+  !deliveryAddress
+) {
+  return NextResponse.json(
+    { error: "กรุณากรอกที่อยู่จัดส่ง" },
+    { status: 400 }
+  );
 }
 
 
@@ -599,21 +635,28 @@ INSERT INTO orders
 (
   order_number,
   table_number,
+  order_type,
+  customer_name,
+  order_channel,
+  fulfillment_type,
+  delivery_address,
   status,
   total_amount,
   created_at
 )
-
 VALUES
 (
   $1,
   $2,
-  'pending',
   $3,
+  $4,
+  $5,
+  $6,
+  $7,
+  'pending',
+  $8,
   CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok'
 )
-
-
 RETURNING *
 
 
@@ -717,13 +760,13 @@ item.note || null
 
 
 
-await client.query(`
-  UPDATE restaurant_tables
-  SET status='occupied'
-  WHERE table_number=$1
-`, [
-  tableNumber
-]);
+if (orderType === "dine_in") {
+  await client.query(`
+    UPDATE restaurant_tables
+    SET status = 'occupied'
+    WHERE table_number = $1
+  `, [tableNumber]);
+}
 
 
 

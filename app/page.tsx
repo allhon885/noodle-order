@@ -77,6 +77,20 @@ useState<Table[]>([]);
 const [selectedTable,setSelectedTable] =
 useState("");
 
+const [orderType, setOrderType] =
+useState<"dine_in" | "takeaway">("dine_in");
+
+const [customerName, setCustomerName] =
+useState("");
+
+const [orderChannel, setOrderChannel] =
+useState("หน้าร้าน");
+
+const [fulfillmentType, setFulfillmentType] =
+useState<"pickup" | "delivery">("pickup");
+
+const [deliveryAddress, setDeliveryAddress] =
+useState("");
 
 const [editingOrderId, setEditingOrderId] =
 useState<number | null>(null);
@@ -242,7 +256,7 @@ loadTables();
 
 useEffect(() => {
 
-  if (!selectedTable) return;
+  if (orderType !== "dine_in" || !selectedTable) return;
 
   const loadCurrent = async () => {
 
@@ -354,7 +368,7 @@ useEffect(() => {
 
   loadCurrent();
 
-}, [selectedTable]);
+}, [selectedTable, orderType]);
 
 
 
@@ -644,9 +658,29 @@ const total = cart.reduce(
 
 const submitOrder = async () => {
 
-  if (!selectedTable) {
+  if (orderType === "dine_in" && !selectedTable) {
 
     alert("กรุณาเลือกโต๊ะ");
+
+    return;
+
+  }
+
+  if (orderType === "takeaway" && !customerName.trim()) {
+
+    alert("กรุณากรอกชื่อลูกค้าหรือชื่อผู้รับ");
+
+    return;
+
+  }
+
+  if (
+    orderType === "takeaway" &&
+    fulfillmentType === "delivery" &&
+    !deliveryAddress.trim()
+  ) {
+
+    alert("กรุณากรอกที่อยู่จัดส่ง");
 
     return;
 
@@ -725,8 +759,24 @@ const submitOrder = async () => {
 
             : {
 
+                orderType,
+
                 tableNumber:
-                  selectedTable,
+                  orderType === "dine_in" ? selectedTable : null,
+
+                customerName:
+                  orderType === "takeaway" ? customerName.trim() : null,
+
+                orderChannel:
+                  orderType === "takeaway" ? orderChannel : "หน้าร้าน",
+
+                fulfillmentType:
+                  orderType === "takeaway" ? fulfillmentType : "dine_in",
+
+                deliveryAddress:
+                  orderType === "takeaway" && fulfillmentType === "delivery"
+                    ? deliveryAddress.trim()
+                    : null,
 
                 cart:
                   cart.map(
@@ -797,6 +847,13 @@ const submitOrder = async () => {
     setVegetable("ปกติ");
 
     setEditingOrderId(null);
+
+    if (orderType === "takeaway") {
+      setCustomerName("");
+      setDeliveryAddress("");
+      setOrderChannel("หน้าร้าน");
+      setFulfillmentType("pickup");
+    }
 
 
   } catch (error) {
@@ -870,7 +927,7 @@ return (
         >
 
           {/* ===================== */}
-          {/* TABLE */}
+          {/* ORDER TYPE / CUSTOMER */}
           {/* ===================== */}
 
           <div
@@ -881,65 +938,146 @@ return (
               shadow
             "
           >
-
-            <h2
-              className="
-                text-xl
-                font-bold
-                mb-4
-              "
-            >
-              🪑 เลือกโต๊ะ
+            <h2 className="text-xl font-bold mb-4">
+              🧾 ประเภทออเดอร์
             </h2>
 
+            <div className="grid grid-cols-2 gap-3 mb-5">
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderType("dine_in");
+                  setSelectedTable("");
+                  setEditingOrderId(null);
+                }}
+                className={`rounded-xl py-3 font-bold ${
+                  orderType === "dine_in"
+                    ? "bg-orange-500 text-white"
+                    : "bg-gray-100 text-gray-700"
+                }`}
+              >
+                🪑 ทานที่ร้าน
+              </button>
 
-            <div
-              className="
-                grid
-                grid-cols-3
-                md:grid-cols-6
-                gap-3
-              "
-            >
-
-              {tables.map(table => (
-
-                <button
-                  key={table.id}
-
-                  onClick={() =>
-                    setSelectedTable(
-                      table.table_number
-                    )
-                  }
-
-                  className={`
-                    rounded-xl
-                    py-4
-                    font-bold
-
-                    ${
-                      selectedTable === table.table_number
-                        ? "bg-orange-500 text-white"
-                        : table.status === "occupied"
-                          ? "bg-red-100 text-red-600"
-                          : "bg-green-100 text-green-700"
-                    }
-                  `}
-                  >
-                    {table.status === "occupied"
-                      ? "🔴"
-                      : "🟢"}
-
-                    {table.table_number}
-                  </button>
-
-              ))}
-
+              <button
+                type="button"
+                onClick={() => {
+                  setOrderType("takeaway");
+                  setSelectedTable("");
+                  setEditingOrderId(null);
+                }}
+                className={`rounded-xl py-3 font-bold ${
+                  orderType === "takeaway"
+                    ? "bg-orange-500 text-white"
+                    : "bg-gray-100 text-gray-700"
+                }`}
+              >
+                🛍️ กลับบ้าน / ออนไลน์
+              </button>
             </div>
 
-          </div>
+            {orderType === "dine_in" ? (
+              <>
+                <h3 className="font-bold mb-3">🪑 เลือกโต๊ะ</h3>
 
+                <div className="grid grid-cols-3 md:grid-cols-6 gap-3">
+                  {tables.map(table => (
+                    <button
+                      type="button"
+                      key={table.id}
+                      onClick={() => setSelectedTable(table.table_number)}
+                      className={`rounded-xl py-4 font-bold ${
+                        selectedTable === table.table_number
+                          ? "bg-orange-500 text-white"
+                          : table.status === "occupied"
+                            ? "bg-red-100 text-red-600"
+                            : "bg-green-100 text-green-700"
+                      }`}
+                    >
+                      {table.status === "occupied" ? "🔴" : "🟢"}{" "}
+                      {table.table_number}
+                    </button>
+                  ))}
+                </div>
+              </>
+            ) : (
+              <div className="space-y-4">
+                <div>
+                  <label className="block font-bold mb-2">
+                    ชื่อลูกค้า / ชื่อผู้รับ <span className="text-red-500">*</span>
+                  </label>
+                  <input
+                    value={customerName}
+                    onChange={(e) => setCustomerName(e.target.value)}
+                    placeholder="กรอกชื่อผู้สั่งหรือชื่อผู้รับอาหาร"
+                    className="w-full rounded-xl border px-4 py-3"
+                  />
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-2">
+                    ช่องทางที่รับออเดอร์
+                  </label>
+                  <select
+                    value={orderChannel}
+                    onChange={(e) => setOrderChannel(e.target.value)}
+                    className="w-full rounded-xl border bg-white px-4 py-3"
+                  >
+                    <option value="Facebook">Facebook</option>
+                    <option value="LINE">LINE</option>
+                    <option value="โทรศัพท์">โทรศัพท์</option>
+                    <option value="แชตส่วนตัว">แชตส่วนตัว</option>
+                    <option value="หน้าร้าน">หน้าร้าน</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-2">
+                    วิธีรับอาหาร
+                  </label>
+                  <div className="grid grid-cols-2 gap-3">
+                    <button
+                      type="button"
+                      onClick={() => setFulfillmentType("pickup")}
+                      className={`rounded-xl py-3 font-bold ${
+                        fulfillmentType === "pickup"
+                          ? "bg-green-500 text-white"
+                          : "bg-gray-100 text-gray-700"
+                      }`}
+                    >
+                      🏃 รับเอง
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => setFulfillmentType("delivery")}
+                      className={`rounded-xl py-3 font-bold ${
+                        fulfillmentType === "delivery"
+                          ? "bg-green-500 text-white"
+                          : "bg-gray-100 text-gray-700"
+                      }`}
+                    >
+                      🛵 จัดส่ง
+                    </button>
+                  </div>
+                </div>
+
+                {fulfillmentType === "delivery" && (
+                  <div>
+                    <label className="block font-bold mb-2">
+                      ที่อยู่จัดส่ง <span className="text-red-500">*</span>
+                    </label>
+                    <textarea
+                      value={deliveryAddress}
+                      onChange={(e) => setDeliveryAddress(e.target.value)}
+                      placeholder="บ้านเลขที่ / หมู่บ้าน / จุดสังเกต / เบอร์โทร (ถ้าจำเป็น)"
+                      rows={3}
+                      className="w-full rounded-xl border px-4 py-3"
+                    />
+                  </div>
+                )}
+              </div>
+            )}
+          </div>
 
           {/* ===================== */}
           {/* CATEGORY */}
@@ -1661,19 +1799,11 @@ return (
           </h2>
 
 
-          {selectedTable && (
-
-            <div
-              className="
-                mt-2
-                text-sm
-                text-gray-500
-              "
-            >
-              โต๊ะ {selectedTable}
-            </div>
-
-          )}
+          <div className="mt-2 text-sm text-gray-500">
+            {orderType === "dine_in"
+              ? (selectedTable ? `ทานที่ร้าน · โต๊ะ ${selectedTable}` : "ยังไม่ได้เลือกโต๊ะ")
+              : `กลับบ้าน / ออนไลน์ · ${customerName.trim() || "ยังไม่ระบุชื่อผู้รับ"}`}
+          </div>
 
 
           <div className="mt-4">

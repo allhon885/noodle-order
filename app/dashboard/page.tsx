@@ -23,6 +23,8 @@ type Summary = {
   today_sales: string;
   paid_sales: string;
   total_orders: string;
+  active_orders: string;
+  completed_orders: string;
   cash_sales: string;
   transfer_sales: string;
 };

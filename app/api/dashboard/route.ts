@@ -52,66 +52,77 @@ export async function GET(request: Request) {
 
     // =========================
     // SUMMARY
-    // =========================
+// =========================
 
-    const summary = await pool.query(`
+const summary = await pool.query(`
 
-      SELECT
+  SELECT
 
-        COALESCE(
-          SUM(total_amount),
-          0
-        ) AS today_sales,
+    COALESCE(
+      SUM(total_amount),
+      0
+    ) AS today_sales,
 
-        COUNT(*) AS total_orders,
+    -- จำนวนออเดอร์ทั้งหมดที่ไม่ถูกยกเลิก
+    COUNT(*) AS total_orders,
 
-        COALESCE(
-          SUM(
-            CASE
-              WHEN status = 'paid'
-              THEN total_amount
-              ELSE 0
-            END
-          ),
-          0
-        ) AS paid_sales,
+    -- จำนวนออเดอร์ที่กำลังทำ
+    COUNT(*) FILTER (
+      WHERE status IN ('pending', 'preparing')
+    ) AS active_orders,
 
-        COALESCE(
-          SUM(
-            CASE
-              WHEN status = 'paid'
-              AND payment_method = 'cash'
-              THEN total_amount
-              ELSE 0
-            END
-          ),
-          0
-        ) AS cash_sales,
+    -- จำนวนออเดอร์ที่เสร็จแล้ว
+    COUNT(*) FILTER (
+      WHERE status IN ('completed', 'paid')
+    ) AS completed_orders,
 
-        COALESCE(
-          SUM(
-            CASE
-              WHEN status = 'paid'
-              AND payment_method = 'transfer'
-              THEN total_amount
-              ELSE 0
-            END
-          ),
-          0
-        ) AS transfer_sales
+    COALESCE(
+      SUM(
+        CASE
+          WHEN status = 'paid'
+          THEN total_amount
+          ELSE 0
+        END
+      ),
+      0
+    ) AS paid_sales,
 
-      FROM orders
+    COALESCE(
+      SUM(
+        CASE
+          WHEN status = 'paid'
+          AND payment_method = 'cash'
+          THEN total_amount
+          ELSE 0
+        END
+      ),
+      0
+    ) AS cash_sales,
 
-      WHERE ${dateCondition}
+    COALESCE(
+      SUM(
+        CASE
+          WHEN status = 'paid'
+          AND payment_method = 'transfer'
+          THEN total_amount
+          ELSE 0
+        END
+      ),
+      0
+    ) AS transfer_sales
 
-      AND status IN (
-        'pending',
-        'preparing',
-        'completed',
-        'paid'
-      )
+  FROM orders
 
-    `);
+  WHERE ${dateCondition}
+
+  AND status IN (
+    'pending',
+    'preparing',
+    'completed',
+    'paid'
+  )
+
+`);
 
 
     // =========================
@@ -148,6 +159,8 @@ export async function GET(request: Request) {
       )}
 
       AND o.status IN (
+        'pending',
+        'preparing',
         'completed',
         'paid'
       )
@@ -159,7 +172,6 @@ export async function GET(request: Request) {
       LIMIT 10
 
     `);
-
 
     // =========================
     // SALES CHART

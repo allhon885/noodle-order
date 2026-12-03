@@ -246,8 +246,53 @@ order.status==="completed"
 );
 
 
+const unfinishedOrders = [...pending, ...preparing];
+
+const menuSummary = unfinishedOrders.reduce(
+  (summary, order) => {
+    order.items.forEach((item) => {
+      summary[item.menuName] =
+        (summary[item.menuName] || 0) + item.quantity;
+    });
+
+    return summary;
+  },
+  {} as Record<string, number>
+);
 
 
+<div className="bg-white rounded-2xl p-5 shadow mb-6">
+
+  <h2 className="text-2xl font-bold mb-4">
+    🍜 รายการอาหารที่ยังไม่เสร็จ
+  </h2>
+
+  {Object.entries(menuSummary).length === 0 ? (
+    <p className="text-gray-400">
+      ไม่มีรายการอาหารค้าง
+    </p>
+  ) : (
+    <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">
+
+      {Object.entries(menuSummary).map(([name, qty]) => (
+        <div
+          key={name}
+          className="bg-orange-50 rounded-xl p-4"
+        >
+          <div className="font-bold">
+            {name}
+          </div>
+
+          <div className="text-3xl font-bold text-orange-600 mt-2">
+            x{qty}
+          </div>
+        </div>
+      ))}
+
+    </div>
+  )}
+
+</div>
 
 
 return (
