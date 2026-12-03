@@ -273,24 +273,17 @@ Number(item.quantity)
 
 
 const oldOrder = await client.query(`
-
-SELECT *
-
-FROM orders
-
-WHERE table_number=$1
-AND status NOT IN ('paid', 'cancelled')
-
-ORDER BY id DESC
-
-LIMIT 1
-
-
+  SELECT *
+  FROM orders
+  WHERE order_type = 'dine_in'
+  AND table_number = $1
+  AND status NOT IN ('paid', 'cancelled')
+  ORDER BY id DESC
+  LIMIT 1
 `,
 [
-tableNumber
-]
-);
+  tableNumber
+]);
 
 
 // =================================
@@ -624,55 +617,39 @@ const orderNumber =
 
 
 
-
-
-
-const orderResult =
-
-await client.query(`
-
-INSERT INTO orders
-(
-  order_number,
-  table_number,
-  order_type,
-  customer_name,
-  order_channel,
-  fulfillment_type,
-  delivery_address,
-  status,
-  total_amount,
-  created_at
-)
-VALUES
-(
-  $1,
-  $2,
-  $3,
-  $4,
-  $5,
-  $6,
-  $7,
-  'pending',
-  $8,
-  CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok'
-)
-RETURNING *
-
-
+const orderResult = await client.query(`
+  INSERT INTO orders
+  (
+    order_number,
+    table_number,
+    order_type,
+    customer_name,
+    order_channel,
+    fulfillment_type,
+    delivery_address,
+    status,
+    total_amount,
+    created_at
+  )
+  VALUES
+  (
+    $1, $2, $3, $4, $5, $6, $7,
+    'pending',
+    $8,
+    CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok'
+  )
+  RETURNING *
 `,
 [
-
-orderNumber,
-
-tableNumber,
-
-total
-
-]
-
-);
-
+  orderNumber,       // $1
+  tableNumber,       // $2
+  orderType,         // $3
+  customerName,      // $4
+  orderChannel,      // $5
+  fulfillmentType,   // $6
+  deliveryAddress,   // $7
+  total              // $8
+]);
 
 
 
