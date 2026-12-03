@@ -9,10 +9,18 @@ type OrderItem = {
   quantity: number;
 };
 
+
 type Order = {
   id: number;
   order_number: string;
-  table_number: string;
+  table_number: string | null;
+
+  order_type: string;
+  customer_name: string | null;
+  order_channel: string | null;
+  fulfillment_type: string | null;
+  delivery_address: string | null;
+
   status: string;
   total_amount: string | number;
   payment_method: string | null;
@@ -21,6 +29,7 @@ type Order = {
   created_at: string;
   items: OrderItem[];
 };
+
 
 export default function PaymentPage() {
   const router = useRouter();
@@ -153,22 +162,61 @@ export default function PaymentPage() {
                 key={order.id}
                 className="rounded-2xl bg-white p-5 shadow"
               >
+                
+                                
+
                 <div className="flex justify-between gap-3">
-                  <div>
+
+                  <div className="min-w-0">
+
                     <h2 className="text-2xl font-bold">
                       {order.order_number}
                     </h2>
 
-                    <p className="text-gray-600">
-                      โต๊ะ {order.table_number}
-                    </p>
+                    {/* หน้าร้าน */}
+                    {order.order_type === "dine_in" ? (
 
-                    <p className="mt-1 text-sm text-gray-400">
+                      <div className="mt-2 font-bold text-gray-800">
+                        🍽️ โต๊ะ {order.table_number || "-"}
+                      </div>
+
+                    ) : (
+
+                      /* ออเดอร์กลับบ้านและออนไลน์ */
+                      <div className="mt-2 space-y-2">
+
+                        <div className="font-bold text-lg text-gray-800">
+                          👤 {order.customer_name || "ไม่ระบุชื่อลูกค้า"}
+                        </div>
+
+                        <div className="text-sm text-gray-600">
+                          🛒 ช่องทาง: {order.order_channel || "-"}
+                        </div>
+
+                        <div className="text-sm text-gray-600">
+                          {order.fulfillment_type === "delivery"
+                            ? "🚚 จัดส่ง"
+                            : "🛍️ ลูกค้ารับเอง"}
+                        </div>
+
+                        {order.delivery_address && (
+                          <div className="text-sm text-blue-600">
+                            📍 {order.delivery_address}
+                          </div>
+                        )}
+
+                      </div>
+
+                    )}
+
+                    <p className="mt-2 text-sm text-gray-400">
                       รหัสออเดอร์ #{order.id}
                     </p>
+
                   </div>
 
-                  <div className="text-right">
+                  <div className="text-right shrink-0">
+
                     <div className="text-2xl font-bold text-orange-500">
                       {Number(order.total_amount).toLocaleString()}
                       {" "}บาท
@@ -177,9 +225,13 @@ export default function PaymentPage() {
                     <span className="text-green-600">
                       ✓ พร้อมชำระ
                     </span>
+
                   </div>
+
                 </div>
 
+
+               
                 <div className="mt-5 space-y-2">
                   {order.items.map((item, index) => (
                     <div

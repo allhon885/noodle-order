@@ -14,16 +14,25 @@ type OrderItem = {
   note: string | null;
 };
 
+
 type Order = {
   id: number;
   order_number: string;
-  table_number: string;
+  table_number: string | null;
+
+  order_type: string;
+  customer_name: string | null;
+  order_channel: string | null;
+  fulfillment_type: string | null;
+  delivery_address: string | null;
+
   status: string;
   total_amount: string;
   payment_method: string | null;
   created_at: string;
   items: OrderItem[];
 };
+
 
 export default function OrdersPage() {
 
@@ -154,7 +163,7 @@ export default function OrdersPage() {
 
       setEditingOrder(order);
 
-      setEditTable(order.table_number);
+      setEditTable(order.table_number ?? "");
 
       setEditMenuSearch("");
 
@@ -916,15 +925,50 @@ export default function OrdersPage() {
               >
                 {/* หัวออเดอร์ */}
                 <div className="flex items-center justify-between">
+                  
+                  
+                  
+                  
                   <div>
                     <div className="text-xl font-bold">
                       {order.order_number}
                     </div>
 
-                    <div className="mt-1 text-gray-600">
-                      โต๊ะ {order.table_number}
-                    </div>
+                    {order.order_type === "dine_in" ? (
+
+                      <div className="mt-2 text-gray-700 font-bold">
+                        🍽️ โต๊ะ {order.table_number || "-"}
+                      </div>
+
+                    ) : (
+
+                      <div className="mt-2 space-y-1">
+
+                        <div className="font-bold text-gray-800">
+                          👤 {order.customer_name || "ไม่ระบุชื่อลูกค้า"}
+                        </div>
+
+                        <div className="text-sm text-gray-600">
+                          🛒 ช่องทาง: {order.order_channel || "-"}
+                        </div>
+
+                        <div className="text-sm text-gray-600">
+                          {order.fulfillment_type === "delivery"
+                            ? "🚚 จัดส่ง"
+                            : "🛍️ ลูกค้ารับเอง"}
+                        </div>
+
+                        {order.delivery_address && (
+                          <div className="text-sm text-blue-600">
+                            📍 {order.delivery_address}
+                          </div>
+                        )}
+
+                      </div>
+
+                    )}
                   </div>
+
 
                   <div className="text-right">
                     <div className="font-bold text-orange-500">
