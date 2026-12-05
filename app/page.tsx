@@ -34,6 +34,13 @@ type Table = {
 
 };
 
+type Customer = {
+  id: number;
+  customer_name: string;
+  phone: string | null;
+  address: string | null;
+};
+
 
 
 type CartItem = {
@@ -82,6 +89,24 @@ useState<"dine_in" | "takeaway">("dine_in");
 
 const [customerName, setCustomerName] =
 useState("");
+// ================================
+// CUSTOMER SEARCH
+// ================================
+
+const [customerId, setCustomerId] =
+useState<number | null>(null);
+
+const [customerPhone, setCustomerPhone] =
+useState("");
+
+const [customerSearch, setCustomerSearch] =
+useState("");
+
+const [customerResults, setCustomerResults] =
+useState<Customer[]>([]);
+
+const [customerSearching, setCustomerSearching] =
+useState(false);
 
 const [orderChannel, setOrderChannel] =
 useState("หน้าร้าน");
@@ -250,7 +275,81 @@ loadTables();
 
 },[]);
 
+// ========================================
+// SEARCH CUSTOMER
+// ========================================
 
+useEffect(() => {
+
+  if (
+    orderType !== "takeaway" ||
+    customerSearch.trim().length < 2
+  ) {
+    setCustomerResults([]);
+    return;
+  }
+
+  const timer = setTimeout(async () => {
+
+    try {
+
+      setCustomerSearching(true);
+
+      const res = await fetch(
+        `/api/customers?q=${encodeURIComponent(
+          customerSearch.trim()
+        )}`,
+        {
+          cache: "no-store",
+        }
+      );
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error("ค้นหาลูกค้าไม่สำเร็จ");
+      }
+
+      setCustomerResults(data);
+
+    } catch (error) {
+
+      console.error(error);
+
+      setCustomerResults([]);
+
+    } finally {
+
+      setCustomerSearching(false);
+
+    }
+
+  }, 300);
+
+  return () => clearTimeout(timer);
+
+}, [customerSearch, orderType]);
+
+
+// ========================================
+// SELECT CUSTOMER
+// ========================================
+
+const selectCustomer = (customer: Customer) => {
+
+  setCustomerId(customer.id);
+
+  setCustomerName(customer.customer_name);
+
+  setCustomerPhone(customer.phone || "");
+
+  setDeliveryAddress(customer.address || "");
+
+  setCustomerSearch("");
+
+  setCustomerResults([]);
+
+};
 
 // โหลดบิลเดิมเมื่อเลือกโต๊ะ
 
@@ -767,6 +866,12 @@ const submitOrder = async () => {
                 customerName:
                   orderType === "takeaway" ? customerName.trim() : null,
 
+                customerId:
+                  orderType === "takeaway" ? customerId : null,
+
+                customerPhone:
+                  orderType === "takeaway" ? customerPhone.trim() : null,
+
                 orderChannel:
                   orderType === "takeaway" ? orderChannel : "หน้าร้าน",
 
@@ -849,10 +954,23 @@ const submitOrder = async () => {
     setEditingOrderId(null);
 
     if (orderType === "takeaway") {
+
+      setCustomerId(null);
+
       setCustomerName("");
+
+      setCustomerPhone("");
+
+      setCustomerSearch("");
+
+      setCustomerResults([]);
+
       setDeliveryAddress("");
+
       setOrderChannel("หน้าร้าน");
+
       setFulfillmentType("pickup");
+
     }
 
 
@@ -1002,14 +1120,123 @@ return (
               </>
             ) : (
               <div className="space-y-4">
+
+              {/* ================================= */}
+              {/* SEARCH EXISTING CUSTOMER */}
+              {/* ================================= */}
+
+              <div className="relative">
+
+                <label className="block font-bold mb-2">
+                  🔎 ค้นหาลูกค้าเก่า
+                </label>
+
+                <input
+                  value={customerSearch}
+                  onChange={(e) => setCustomerSearch(e.target.value)}
+                  placeholder="ค้นหาจากชื่อ หรือเบอร์โทรศัพท์"
+                  className="w-full rounded-xl border px-4 py-3"
+                />
+
+                {customerSearching && (
+                  <p className="text-sm text-gray-500 mt-2">
+                    กำลังค้นหาลูกค้า...
+                  </p>
+                )}
+
+                {/* SEARCH RESULTS */}
+
+                {customerResults.length > 0 && (
+
+                  <div className="
+                    absolute
+                    z-50
+                    left-0
+                    right-0
+                    mt-2
+                    bg-white
+                    border
+                    rounded-xl
+                    shadow-lg
+                    max-h-64
+                    overflow-y-auto
+                  ">
+
+                    {customerResults.map((customer) => (
+
+                      <button
+                        key={customer.id}
+                        type="button"
+                        onClick={() => selectCustomer(customer)}
+                        className="
+                          w-full
+                          text-left
+                          px-4
+                          py-3
+                          border-b
+                          hover:bg-orange-50
+                        "
+                      >
+
+                        <div className="font-bold">
+                          👤 {customer.customer_name}
+                        </div>
+
+                        <div className="text-sm text-gray-500">
+                          📞 {customer.phone || "ไม่มีเบอร์โทรศัพท์"}
+                        </div>
+
+                        <div className="text-xs text-gray-400 mt-1">
+                          📍 {customer.address || "ไม่มีที่อยู่"}
+                        </div>
+
+                      </button>
+
+                    ))}
+
+                  </div>
+
+                )}
+
+                {customerSearch.trim().length >= 2 &&
+                  !customerSearching &&
+                  customerResults.length === 0 && (
+
+                    <p className="text-sm text-gray-500 mt-2">
+                      ไม่พบข้อมูลลูกค้า สามารถกรอกข้อมูลใหม่ได้
+                    </p>
+
+                )}
+
+              </div>
                 <div>
                   <label className="block font-bold mb-2">
                     ชื่อลูกค้า / ชื่อผู้รับ <span className="text-red-500">*</span>
                   </label>
+                    <input
+                      value={customerName}
+                      onChange={(e) => {
+                        setCustomerName(e.target.value);
+                        setCustomerId(null);
+                      }}
+                      placeholder="กรอกชื่อผู้สั่งหรือชื่อผู้รับอาหาร"
+                      className="w-full rounded-xl border px-4 py-3"
+                    />
+                </div>
+
+                <div>
+                  <label className="block font-bold mb-2">
+                    เบอร์โทรศัพท์
+                  </label>
+
                   <input
-                    value={customerName}
-                    onChange={(e) => setCustomerName(e.target.value)}
-                    placeholder="กรอกชื่อผู้สั่งหรือชื่อผู้รับอาหาร"
+                    value={customerPhone}
+                    onChange={(e) => {
+                      setCustomerPhone(e.target.value);
+                      setCustomerId(null);
+                    }}
+                    placeholder="กรอกเบอร์โทรศัพท์"
+                    type="tel"
                     className="w-full rounded-xl border px-4 py-3"
                   />
                 </div>

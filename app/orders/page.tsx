@@ -2,6 +2,14 @@
 
 import { useEffect, useState } from "react";
 
+
+type Customer = {
+  id: number;
+  customer_name: string;
+  phone: string | null;
+  address: string | null;
+};
+
 type OrderItem = {
   menuId: number;
   menuName: string;
@@ -19,13 +27,14 @@ type Order = {
   id: number;
   order_number: string;
   table_number: string | null;
-
   order_type: string;
+  customer_id: number | null;       // เพิ่ม
   customer_name: string | null;
+  customer_phone: string | null;    // เพิ่ม
   order_channel: string | null;
   fulfillment_type: string | null;
   delivery_address: string | null;
-
+  delivery_round: string | null;   // เพิ่ม
   status: string;
   total_amount: string;
   payment_method: string | null;
@@ -66,6 +75,46 @@ export default function OrdersPage() {
 
   const [editMenuFilter, setEditMenuFilter] =
     useState<"all" | "pork" | "beef" | "other">("all");
+
+  const [customerName, setCustomerName] = useState("");
+  const [customerId, setCustomerId] =
+      useState<number | null>(null);
+
+    const [customerPhone, setCustomerPhone] =
+      useState("");
+
+    const [customerSearch, setCustomerSearch] =
+      useState("");
+
+    const [customerResults, setCustomerResults] =
+      useState<Customer[]>([]);
+
+    const [searchingCustomer, setSearchingCustomer] =
+      useState(false);
+
+    const [editCustomerId, setEditCustomerId] =
+      useState<number | null>(null);
+
+    const [editCustomerName, setEditCustomerName] =
+      useState("");
+
+    const [editCustomerPhone, setEditCustomerPhone] =
+      useState("");
+
+    const [editDeliveryAddress, setEditDeliveryAddress] =
+      useState("");
+
+    const [editDeliveryRound, setEditDeliveryRound] =
+      useState<"08:30" | "11:00" | "12:00" | "">("");
+
+    const selectCustomer = (customer: Customer) => {
+      setEditCustomerId(customer.id);
+      setEditCustomerName(customer.customer_name);
+      setEditCustomerPhone(customer.phone || "");
+      setEditDeliveryAddress(customer.address || "");
+      setCustomerSearch(customer.customer_name);
+      setCustomerResults([]);
+    };
 
 
   const loadOrders = async () => {
@@ -162,6 +211,19 @@ export default function OrdersPage() {
       setMenuList(menus);
 
       setEditingOrder(order);
+
+      setEditCustomerId(order.customer_id ?? null);
+      setEditCustomerName(order.customer_name ?? "");
+      setEditCustomerPhone(order.customer_phone ?? "");
+      setEditDeliveryAddress(order.delivery_address ?? "");
+
+      setEditDeliveryRound(
+        order.delivery_round === "08:30" ||
+        order.delivery_round === "11:00" ||
+        order.delivery_round === "12:00"
+          ? order.delivery_round
+          : ""
+      );
 
       setEditTable(order.table_number ?? "");
 
@@ -509,12 +571,19 @@ export default function OrdersPage() {
                 
                 table_number: editTable,
 
+                customerId: editCustomerId,
+                customerName: editCustomerName,
+                customerPhone: editCustomerPhone,
+                deliveryAddress: editDeliveryAddress,
+                deliveryRound: editDeliveryRound,
+
                 items:
                   editItems.map(
                     item => ({
 
                       menuId:
                         item.menuId,
+                      
 
                       quantity:
                         item.quantity,
@@ -638,6 +707,38 @@ export default function OrdersPage() {
 
   }, []);
 
+
+  useEffect(() => {
+  const keyword = customerSearch.trim();
+
+  if (keyword.length < 2) {
+    setCustomerResults([]);
+    return;
+  }
+
+  const timer = setTimeout(async () => {
+    try {
+      setSearchingCustomer(true);
+
+      const res = await fetch(
+        `/api/customers?q=${encodeURIComponent(keyword)}`,
+        { cache: "no-store" }
+      );
+
+      const data = await res.json();
+
+      if (res.ok) {
+        setCustomerResults(data);
+      }
+    } catch (error) {
+      console.error("SEARCH CUSTOMER ERROR", error);
+    } finally {
+      setSearchingCustomer(false);
+    }
+  }, 300);
+
+  return () => clearTimeout(timer);
+}, [customerSearch]);
 
   // ========================================
   // FILTER ออเดอร์
@@ -934,6 +1035,12 @@ export default function OrdersPage() {
                       {order.order_number}
                     </div>
 
+                    {order.order_type === "takeaway" && (
+                    <div className="mt-2 inline-block rounded-lg bg-orange-100 px-3 py-1 text-sm font-bold text-orange-700">
+                      🚚 รอบจัดส่ง: {order.delivery_round || "ยังไม่ระบุ"}
+                    </div>
+                  )}
+
                     {order.order_type === "dine_in" ? (
 
                       <div className="mt-2 text-gray-700 font-bold">
@@ -942,29 +1049,96 @@ export default function OrdersPage() {
 
                     ) : (
 
-                      <div className="mt-2 space-y-1">
+                      <div className="space-y-4">
 
-                        <div className="font-bold text-gray-800">
-                          👤 {order.customer_name || "ไม่ระบุชื่อลูกค้า"}
-                        </div>
+  {/* ค้นหาลูกค้า */}
+  <div className="relative">
+    <label className="block font-bold mb-2">
+      🔍 ค้นหาลูกค้าเดิม
+    </label>
 
-                        <div className="text-sm text-gray-600">
-                          🛒 ช่องทาง: {order.order_channel || "-"}
-                        </div>
+    <input
+      value={customerSearch}
+      onChange={(e) => setCustomerSearch(e.target.value)}
+      placeholder="ค้นหาจากชื่อหรือเบอร์โทรศัพท์"
+      className="w-full rounded-xl border px-4 py-3"
+    />
 
-                        <div className="text-sm text-gray-600">
-                          {order.fulfillment_type === "delivery"
-                            ? "🚚 จัดส่ง"
-                            : "🛍️ ลูกค้ารับเอง"}
-                        </div>
+    {searchingCustomer && (
+      <p className="text-sm text-gray-500 mt-1">
+        กำลังค้นหา...
+      </p>
+    )}
 
-                        {order.delivery_address && (
-                          <div className="text-sm text-blue-600">
-                            📍 {order.delivery_address}
-                          </div>
-                        )}
+    {customerResults.length > 0 && (
+      <div className="absolute z-30 w-full mt-1 bg-white border rounded-xl shadow-lg max-h-60 overflow-y-auto">
 
-                      </div>
+        {customerResults.map((customer) => (
+          <button
+            key={customer.id}
+            type="button"
+            onClick={() => selectCustomer(customer)}
+            className="w-full text-left p-3 border-b hover:bg-orange-50"
+          >
+            <div className="font-bold">
+              {customer.customer_name}
+            </div>
+
+            <div className="text-sm text-gray-600">
+              📞 {customer.phone || "ไม่มีเบอร์โทร"}
+            </div>
+
+            {customer.address && (
+              <div className="text-sm text-gray-500">
+                📍 {customer.address}
+              </div>
+            )}
+          </button>
+        ))}
+
+      </div>
+    )}
+      </div>
+
+      {/* ชื่อลูกค้า */}
+      <div>
+        <label className="block font-bold mb-2">
+          ชื่อลูกค้า / ชื่อผู้รับ *
+        </label>
+
+        <input
+          value={customerName}
+          onChange={(e) => setCustomerName(e.target.value)}
+          placeholder="กรอกชื่อลูกค้าหรือชื่อผู้รับ"
+          className="w-full rounded-xl border px-4 py-3"
+        />
+      </div>
+
+      {/* เบอร์โทรศัพท์ */}
+      <div>
+        <label className="block font-bold mb-2">
+          เบอร์โทรศัพท์
+        </label>
+
+        <input
+          value={customerPhone}
+          onChange={(e) => {
+            setCustomerPhone(e.target.value);
+            setCustomerId(null);
+          }}
+          placeholder="กรอกเบอร์โทรศัพท์"
+          type="tel"
+          className="w-full rounded-xl border px-4 py-3"
+        />
+      </div>
+
+      {customerId && (
+        <p className="text-sm text-green-600 font-medium">
+          ✓ เลือกข้อมูลลูกค้าเดิมแล้ว
+        </p>
+      )}
+
+    </div>
 
                     )}
                   </div>
@@ -1239,7 +1413,29 @@ export default function OrdersPage() {
 
         </div>
 
+      {/* เลือกรอบจัดส่ง */}
+      {editingOrder.order_type === "takeaway" && (
+        <div className="mb-5">
+          <label className="mb-2 block text-sm font-bold text-gray-700">
+            🚚 รอบจัดส่ง
+          </label>
 
+          <select
+            value={editDeliveryRound}
+            onChange={(e) =>
+              setEditDeliveryRound(
+                e.target.value as "08:30" | "11:00" | "12:00" | ""
+              )
+            }
+            className="w-full rounded-xl border bg-white px-4 py-3 font-bold"
+          >
+            <option value="">เลือกรอบจัดส่ง</option>
+            <option value="08:30">รอบเช้า 08:30 น.</option>
+            <option value="11:00">รอบ 11:00 น.</option>
+            <option value="12:00">รอบ 12:00 น.</option>
+          </select>
+        </div>
+      )}
 
       {/* รายการปัจจุบัน */}
 

@@ -23,9 +23,12 @@ SELECT
     o.table_number,
     o.order_type,
     o.customer_name,
+    o.customer_id,
+    o.customer_phone,
     o.order_channel,
     o.fulfillment_type,
     o.delivery_address,
+    o.delivery_round,
     o.status,
     o.total_amount,
     o.payment_method,
@@ -183,6 +186,13 @@ const tableNumber =
 const customerName =
   body.customerName?.trim() || null;
 
+const customerId = body.customerId
+  ? Number(body.customerId)
+  : null;
+
+const customerPhone =
+  body.customerPhone?.trim() || null;
+
 const orderChannel =
   body.orderChannel || "หน้าร้าน";
 
@@ -192,6 +202,28 @@ const fulfillmentType =
     : body.fulfillmentType === "delivery"
       ? "delivery"
       : "pickup";
+
+const allowedDeliveryRounds = [
+  "08:30",
+  "11:00",
+  "12:00"
+];
+
+const deliveryRound =
+  fulfillmentType === "delivery"
+    ? body.deliveryRound || null
+    : null;
+
+// ตรวจสอบรอบจัดส่ง
+if (
+  fulfillmentType === "delivery" &&
+  !allowedDeliveryRounds.includes(deliveryRound)
+) {
+  return NextResponse.json(
+    { error: "กรุณาเลือกรอบจัดส่ง 08:30, 11:00 หรือ 12:00 น." },
+    { status: 400 }
+  );
+}
 
 const deliveryAddress =
   body.deliveryAddress?.trim() || null;
@@ -244,6 +276,143 @@ status:400
 await client.query("BEGIN");
 
 
+// =================================
+// FIND / CREATE CUSTOMER
+// =================================
+
+let savedCustomerId: number | null = null;
+
+if (orderType === "takeaway") {
+
+  // 1. ลูกค้าเดิมที่เลือกมาจากระบบค้นหา
+  if (customerId) {
+
+    const existingCustomer = await client.query(
+      `
+      SELECT id
+      FROM customers
+      WHERE id = $1
+      `,
+      [customerId]
+    );
+
+    if (existingCustomer.rows.length > 0) {
+      savedCustomerId = Number(existingCustomer.rows[0].id);
+    }
+
+  }
+
+  // 2. ค้นหาด้วยเบอร์โทรศัพท์
+  if (customerPhone) {
+
+    // ป้องกันการสร้างลูกค้าซ้ำจากการบันทึกพร้อมกัน
+    await client.query(
+      `
+      SELECT pg_advisory_xact_lock(hashtext($1))
+      `,
+      [`customer_phone_${customerPhone}`]
+    );
+
+    const existingCustomer = await client.query(
+      `
+      SELECT id
+      FROM customers
+      WHERE phone = $1
+      ORDER BY id DESC
+      LIMIT 1
+      `,
+      [customerPhone]
+    );
+
+    if (existingCustomer.rows.length > 0) {
+
+      savedCustomerId = Number(existingCustomer.rows[0].id);
+
+      // อัปเดตชื่อ และเติมที่อยู่เฉพาะกรณีที่ยังไม่มี
+      await client.query(
+        `
+        UPDATE customers
+        SET
+          customer_name = $1,
+          address = COALESCE(NULLIF(address, ''), $2)
+        WHERE id = $3
+        `,
+        [
+          customerName,
+          deliveryAddress,
+          savedCustomerId
+        ]
+      );
+
+    } else {
+
+      // ยังไม่มีเบอร์นี้ → สร้างลูกค้าใหม่
+      const newCustomer = await client.query(
+        `
+        INSERT INTO customers
+        (
+          customer_name,
+          phone,
+          address
+        )
+        VALUES ($1, $2, $3)
+        RETURNING id
+        `,
+        [
+          customerName,
+          customerPhone,
+          deliveryAddress
+        ]
+      );
+
+      savedCustomerId = Number(newCustomer.rows[0].id);
+
+    }
+
+  } else if (savedCustomerId) {
+
+    // ลูกค้าเดิมที่ไม่มีเบอร์โทรศัพท์
+    await client.query(
+      `
+      UPDATE customers
+      SET
+        customer_name = $1,
+        address = COALESCE(NULLIF(address, ''), $2)
+      WHERE id = $3
+      `,
+      [
+        customerName,
+        deliveryAddress,
+        savedCustomerId
+      ]
+    );
+
+  } else {
+
+    // ลูกค้าใหม่ที่ไม่มีเบอร์โทรศัพท์
+    const newCustomer = await client.query(
+      `
+      INSERT INTO customers
+      (
+        customer_name,
+        phone,
+        address
+      )
+      VALUES ($1, NULL, $2)
+      RETURNING id
+      `,
+      [
+        customerName,
+        deliveryAddress
+      ]
+    );
+
+    savedCustomerId = Number(newCustomer.rows[0].id);
+
+  }
+
+}
+
 
 
 
@@ -272,7 +441,8 @@ Number(item.quantity)
 // =================================
 
 
-const oldOrder = await client.query(`
+const oldOrder = await client.query(
+  `
   SELECT *
   FROM orders
   WHERE order_type = 'dine_in'
@@ -280,11 +450,9 @@ const oldOrder = await client.query(`
   AND status NOT IN ('paid', 'cancelled')
   ORDER BY id DESC
   LIMIT 1
-`,
-[
-  tableNumber
-]);
-
+  `,
+  [tableNumber]
+);
 
 // =================================
 // มี Order เดิม → แทนที่รายการเดิม
@@ -440,7 +608,7 @@ if (oldOrder.rows.length) {
     // INSERT รายการใหม่
     // -------------------------------
 
-    await client.query(
+      await client.query(
       `
       INSERT INTO order_items
       (
@@ -454,19 +622,8 @@ if (oldOrder.rows.length) {
         vegetable,
         note
       )
-
       VALUES
-      (
-        $1,
-        $2,
-        $3,
-        $4,
-        $5,
-        $6,
-        $7,
-        $8,
-        $9
-      )
+      ($1,$2,$3,$4,$5,$6,$7,$8,$9)
       `,
       [
         orderId,
@@ -612,54 +769,52 @@ const orderNumber =
 
 
 
-
-
-
-
-
-const orderResult = await client.query(`
+const orderResult = await client.query(
+  `
   INSERT INTO orders
   (
     order_number,
+    customer_id,
+    customer_phone,
+    delivery_round,
     table_number,
     order_type,
     customer_name,
     order_channel,
+    status,
     fulfillment_type,
     delivery_address,
-    status,
     total_amount,
     created_at
   )
   VALUES
   (
     $1, $2, $3, $4, $5, $6, $7,
-    'pending',
-    $8,
+    $8, 'pending', $9, $10, $11,
     CURRENT_TIMESTAMP AT TIME ZONE 'Asia/Bangkok'
   )
   RETURNING *
-`,
-[
-  orderNumber,       // $1
-  tableNumber,       // $2
-  orderType,         // $3
-  customerName,      // $4
-  orderChannel,      // $5
-  fulfillmentType,   // $6
-  deliveryAddress,   // $7
-  total              // $8
-]);
-
+  `,
+  [
+    orderNumber,       // $1
+    savedCustomerId,   // $2
+    customerPhone,     // $3
+    deliveryRound,     // $4
+    tableNumber,       // $5
+    orderType,         // $6
+    customerName,      // $7
+    orderChannel,      // $8
+    fulfillmentType,   // $9
+    deliveryAddress,  // $10
+    total              // $11
+  ]
+);
 
 
 
 const orderId =
 
 orderResult.rows[0].id;
-
-
-
 
 
 
@@ -819,6 +974,8 @@ client.release();
 // PATCH UPDATE ORDER
 // ===============================
 
+
+
 export async function PATCH(
   request: Request
 ) {
@@ -870,6 +1027,22 @@ export async function PATCH(
 
 
     const old = oldResult.rows[0];
+    // ตรวจสอบรอบจัดส่งตอนแก้ไขออเดอร์
+    const allowedDeliveryRounds = [
+      "08:30",
+      "11:00",
+      "12:00"
+    ];
+
+    if (
+      body.deliveryRound !== undefined &&
+      old.fulfillment_type === "delivery" &&
+      !allowedDeliveryRounds.includes(body.deliveryRound)
+    ) {
+      throw new Error(
+        "กรุณาเลือกรอบจัดส่ง 08:30, 11:00 หรือ 12:00 น."
+      );
+    }
 
     const oldTableNumber = String(
       old.table_number ?? ""
@@ -1215,22 +1388,38 @@ export async function PATCH(
       const updatedOrder = await client.query(
         `
         UPDATE orders
-
         SET
           total_amount = $1,
-          table_number = $2
-
-        WHERE id = $3
-
+          table_number = $2,
+          customer_id = $3,
+          customer_name = $4,
+          customer_phone = $5,
+          delivery_address = $6,
+          delivery_round = $7
+        WHERE id = $8
         RETURNING *
         `,
         [
           total,
-          body.table_number || old.table_number,
+          body.table_number ?? old.table_number,
+          body.customerId !== undefined
+            ? body.customerId
+            : old.customer_id,
+          body.customerName !== undefined
+            ? body.customerName
+            : old.customer_name,
+          body.customerPhone !== undefined
+            ? body.customerPhone
+            : old.customer_phone,
+          body.deliveryAddress !== undefined
+            ? body.deliveryAddress
+            : old.delivery_address,
+          body.deliveryRound !== undefined
+            ? body.deliveryRound
+            : old.delivery_round,
           id
         ]
       );
-
       
 
 
