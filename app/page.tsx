@@ -114,6 +114,10 @@ useState("หน้าร้าน");
 const [fulfillmentType, setFulfillmentType] =
 useState<"pickup" | "delivery">("pickup");
 
+// เพิ่มตัวแปรรอบจัดส่ง
+const [deliveryRound, setDeliveryRound] =
+  useState("");
+
 const [deliveryAddress, setDeliveryAddress] =
 useState("");
 
@@ -765,6 +769,15 @@ const submitOrder = async () => {
 
   }
 
+  if (
+  orderType === "takeaway" &&
+  fulfillmentType === "delivery" &&
+  !deliveryRound
+) {
+  alert("กรุณาเลือกรอบจัดส่ง 08:30, 11:00 หรือ 12:00 น.");
+  return;
+}
+
   if (orderType === "takeaway" && !customerName.trim()) {
 
     alert("กรุณากรอกชื่อลูกค้าหรือชื่อผู้รับ");
@@ -878,6 +891,12 @@ const submitOrder = async () => {
                 fulfillmentType:
                   orderType === "takeaway" ? fulfillmentType : "dine_in",
 
+                // เพิ่มรอบจัดส่ง
+                deliveryRound:
+                  orderType === "takeaway" && fulfillmentType === "delivery"
+                    ? deliveryRound
+                    : null,
+
                 deliveryAddress:
                   orderType === "takeaway" && fulfillmentType === "delivery"
                     ? deliveryAddress.trim()
@@ -966,6 +985,8 @@ const submitOrder = async () => {
       setCustomerResults([]);
 
       setDeliveryAddress("");
+
+      setDeliveryRound("");
 
       setOrderChannel("หน้าร้าน");
 
@@ -1265,7 +1286,10 @@ return (
                   <div className="grid grid-cols-2 gap-3">
                     <button
                       type="button"
-                      onClick={() => setFulfillmentType("pickup")}
+                      onClick={() => {
+                        setFulfillmentType("pickup");
+                        setDeliveryRound("");
+                      }}
                       className={`rounded-xl py-3 font-bold ${
                         fulfillmentType === "pickup"
                           ? "bg-green-500 text-white"
@@ -1288,20 +1312,50 @@ return (
                   </div>
                 </div>
 
-                {fulfillmentType === "delivery" && (
-                  <div>
-                    <label className="block font-bold mb-2">
-                      ที่อยู่จัดส่ง <span className="text-red-500">*</span>
-                    </label>
-                    <textarea
-                      value={deliveryAddress}
-                      onChange={(e) => setDeliveryAddress(e.target.value)}
-                      placeholder="บ้านเลขที่ / หมู่บ้าน / จุดสังเกต / เบอร์โทร (ถ้าจำเป็น)"
-                      rows={3}
-                      className="w-full rounded-xl border px-4 py-3"
-                    />
+            {fulfillmentType === "delivery" && (
+              <div className="space-y-4">
+
+                {/* รอบจัดส่ง */}
+                <div>
+                  <label className="block font-bold mb-2">
+                    🕒 รอบจัดส่ง <span className="text-red-500">*</span>
+                  </label>
+
+                  <div className="grid grid-cols-3 gap-2">
+                    {["08:30", "11:00", "12:00"].map((round) => (
+                      <button
+                        key={round}
+                        type="button"
+                        onClick={() => setDeliveryRound(round)}
+                        className={`rounded-xl py-3 font-bold ${
+                          deliveryRound === round
+                            ? "bg-orange-500 text-white"
+                            : "bg-gray-100 text-gray-700"
+                        }`}
+                      >
+                        {round} น.
+                      </button>
+                    ))}
                   </div>
-                )}
+                </div>
+
+                {/* ที่อยู่จัดส่ง */}
+                <div>
+                  <label className="block font-bold mb-2">
+                    ที่อยู่จัดส่ง <span className="text-red-500">*</span>
+                  </label>
+
+                  <textarea
+                    value={deliveryAddress}
+                    onChange={(e) => setDeliveryAddress(e.target.value)}
+                    placeholder="บ้านเลขที่ / หมู่บ้าน / จุดสังเกต / เบอร์โทร (ถ้าจำเป็น)"
+                    rows={3}
+                    className="w-full rounded-xl border px-4 py-3"
+                  />
+                </div>
+
+              </div>
+            )}
               </div>
             )}
           </div>
